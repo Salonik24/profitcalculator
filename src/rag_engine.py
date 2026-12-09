@@ -18,10 +18,8 @@ from src.models import DateRangePlan, DayRecord, QueryResult, TokenUsage
 from src.token_counter import count_tokens, estimate_naive_rag_tokens
 
 COMPACT_SYSTEM_PROMPT = (
-    'Map a query on 365-day non-leap year profit data to JSON only: '
-    '{"s":"MM-DD","e":"MM-DD","op":"sum|avg|min|max|count|list"}. '
-    'Examples: "first week of the year"->{"s":"01-01","e":"01-07","op":"sum"}; '
-    '"Q2 avg"->{"s":"04-01","e":"06-30","op":"avg"}. Output raw JSON only.'
+    'Return JSON only for 365-day non-leap date range & op '
+    '(sum|avg|min|max|count|list): {"s":"MM-DD","e":"MM-DD","op":"sum"}'
 )
 
 _ORDINAL_MAP = {
@@ -286,14 +284,17 @@ class LLMClient:
 
             key = self.api_key or os.getenv("GEMINI_API_KEY", "")
             client = genai.Client(api_key=key)
+            config_kwargs: dict[str, Any] = {
+                "system_instruction": system_prompt,
+                "temperature": 0.0,
+                "max_output_tokens": max_output_tokens,
+            }
+            if max_output_tokens <= 80:
+                config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
             resp = client.models.generate_content(
                 model=self.model,
                 contents=user_prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=0.0,
-                    max_output_tokens=max_output_tokens,
-                ),
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             text = resp.text or ""
             meta = getattr(resp, "usage_metadata", None)
